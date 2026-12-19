@@ -362,6 +362,103 @@
             color: rgba(255,255,255,0.3); font-size: 0.95em;
         }
 
+        /* ==================== TIER SUB-SECTIONS ==================== */
+        .tier-section {
+            margin-bottom: 18px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.06);
+            overflow: hidden;
+        }
+        .tier-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 20px;
+            cursor: pointer;
+            transition: background 0.2s;
+            user-select: none;
+        }
+        .tier-head:hover { background: rgba(255,255,255,0.02); }
+        .tier-icon {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.95em;
+            flex-shrink: 0;
+        }
+        .tier-title { font-size: 0.95em; font-weight: 700; flex: 1; }
+        .tier-count {
+            font-size: 0.8em; font-weight: 700;
+            padding: 3px 10px; border-radius: 10px;
+            min-width: 24px; text-align: center;
+        }
+        .tier-toggle { font-size: 0.65em; transition: transform 0.3s; color: rgba(255,255,255,0.3); }
+        .tier-toggle.collapsed { transform: rotate(-90deg); }
+        .tier-body { padding: 0 20px 20px; }
+        .tier-body.collapsed { display: none; }
+        .tier-desc {
+            font-size: 0.78em;
+            color: rgba(255,255,255,0.3);
+            margin-bottom: 12px;
+            padding: 0 4px;
+            line-height: 1.5;
+        }
+        .tier-links {
+            margin-top: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        .tier-links-label { font-size: 0.78em; color: rgba(255,255,255,0.3); margin-right: 2px; }
+        .tier-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 12px;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            color: rgba(255,255,255,0.5);
+            text-decoration: none;
+            font-size: 0.78em;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .tier-link:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+        .tier-empty {
+            text-align: center;
+            padding: 20px;
+            color: rgba(255,255,255,0.2);
+            font-size: 0.88em;
+        }
+
+        /* Pro tier (gold) */
+        .tier-pro .tier-head { background: linear-gradient(90deg, rgba(255,170,0,0.08) 0%, transparent 100%); border-bottom: 1px solid rgba(255,170,0,0.1); }
+        .tier-pro .tier-icon { background: rgba(255,170,0,0.15); color: #ffcc44; }
+        .tier-pro .tier-title { color: #ffcc44; }
+        .tier-pro .tier-count { background: rgba(255,170,0,0.12); color: #ffcc44; }
+        .tier-pro .tier-link { border-color: rgba(255,170,0,0.15); color: rgba(255,170,0,0.6); }
+        .tier-pro .tier-link:hover { background: rgba(255,170,0,0.1); color: #ffaa00; }
+
+        /* Semi tier (blue) */
+        .tier-semi .tier-head { background: linear-gradient(90deg, rgba(100,180,255,0.08) 0%, transparent 100%); border-bottom: 1px solid rgba(100,180,255,0.1); }
+        .tier-semi .tier-icon { background: rgba(100,180,255,0.15); color: #6ab4ff; }
+        .tier-semi .tier-title { color: #8ac4ff; }
+        .tier-semi .tier-count { background: rgba(100,180,255,0.12); color: #6ab4ff; }
+        .tier-semi .tier-link { border-color: rgba(100,180,255,0.15); color: rgba(100,180,255,0.6); }
+        .tier-semi .tier-link:hover { background: rgba(100,180,255,0.1); color: #6ab4ff; }
+
+        /* Marketplace tier (red/orange) */
+        .tier-mp .tier-head { background: linear-gradient(90deg, rgba(255,100,100,0.08) 0%, transparent 100%); border-bottom: 1px solid rgba(255,100,100,0.1); }
+        .tier-mp .tier-icon { background: rgba(255,100,100,0.15); color: #ff8888; }
+        .tier-mp .tier-title { color: #ff9999; }
+        .tier-mp .tier-count { background: rgba(255,100,100,0.12); color: #ff8888; }
+        .tier-mp .tier-link { border-color: rgba(255,100,100,0.15); color: rgba(255,100,100,0.6); }
+        .tier-mp .tier-link:hover { background: rgba(255,100,100,0.1); color: #ff8888; }
+
         .results-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid rgba(255,255,255,0.06); }
         .results-table {
             width: 100%;
@@ -816,7 +913,7 @@
 
 <footer>
     Piano Search &middot; Apps XRoig &middot; 2026
-    <p class="footer-version">v5.0</p>
+    <p class="footer-version">v5.1</p>
 </footer>
 
 <script>
@@ -1151,9 +1248,13 @@ async function renderCerca(model, region, forceFresh = false) {
     };
     apiResults.sort((a, b) => parsePrice(a.price) - parsePrice(b.price));
 
-    let realRows = '';
-    if (apiResults.length > 0) {
-        apiResults.forEach(r => {
+    // Split by tier
+    const proResults = apiResults.filter(r => r.tier === 'pro');
+    const semiResults = apiResults.filter(r => r.tier === 'semi');
+    const mpResults = apiResults.filter(r => r.tier === 'marketplace');
+
+    function buildRows(items) {
+        return items.map(r => {
             const thumb = r.image ? `<img class="td-thumb" src="${r.image}" alt="" onerror="this.style.display='none'">` : '';
             const yConf = r.year_confidence || '';
             const yClass = r.year ? (yConf === 'exact' ? 'year-exact' : yConf === 'serial' ? 'year-serial' : yConf === 'estimated' ? 'year-estimated' : 'year-exact') : 'year-none';
@@ -1164,17 +1265,88 @@ async function renderCerca(model, region, forceFresh = false) {
             const condBadge = r.condition === '2a_ma' ? '<span class="cond-badge cond-2a">2a ma</span>'
                             : r.condition === 'nou' ? '<span class="cond-badge cond-nou">Nou</span>'
                             : '<span class="cond-badge cond-unk">-</span>';
-            realRows += `<tr>
+            return `<tr>
                 <td class="td-store">${r.store}</td>
                 <td class="td-loc">${r.location}</td>
                 <td class="td-title" title="${r.title.replace(/"/g, '&quot;')}">${thumb} ${titleShort}</td>
                 <td class="td-cond">${condBadge}</td>
                 <td class="td-year">${yearCell}</td>
                 <td class="td-price">${priceCell}</td>
-                <td class="td-link"><a href="${r.link}" target="_blank">Veure oferta &#8599;</a></td>
+                <td class="td-link"><a href="${r.link}" target="_blank">Veure &#8599;</a></td>
             </tr>`;
-        });
+        }).join('');
     }
+
+    function buildTierTable(items) {
+        if (items.length === 0) return '';
+        return `<div class="results-wrap">
+            <table class="results-table">
+                <thead><tr><th>Establiment</th><th>Ubicacio</th><th>Anunci</th><th>Estat</th><th>Any</th><th>Preu</th><th>Oferta</th></tr></thead>
+                <tbody>${buildRows(items)}</tbody>
+            </table>
+        </div>`;
+    }
+
+    const enc = encodeURIComponent(model);
+    const encLow = model.toLowerCase().replace(/\s+/g, '-');
+    const tierDirectLinks = {
+        pro: [],
+        semi: [
+            { name: 'PianoChollo', url: `https://www.pianochollo.com/marcas/yamaha` },
+        ],
+        marketplace: [
+            { name: 'Milanuncios', url: `https://www.milanuncios.com/pianos/${encLow}.htm` },
+            ...(region !== 'japo' ? [
+                { name: 'Wallapop', url: `https://es.wallapop.com/app/search?keywords=${enc}&category_ids=12467` },
+                { name: 'eBay', url: `https://www.ebay.es/sch/i.html?_nkw=${enc}+piano&_sacat=180015` },
+            ] : []),
+            ...(region === 'europa' ? [
+                { name: 'Kleinanzeigen', url: `https://www.kleinanzeigen.de/s-musikinstrumente/${enc}/k0c74` },
+                { name: 'Leboncoin', url: `https://www.leboncoin.fr/recherche?text=${enc}&category=26` },
+            ] : []),
+            ...(region === 'japo' ? [
+                { name: 'Yahoo Auctions JP', url: `https://auctions.yahoo.co.jp/search/search?p=${enc}+%E3%83%94%E3%82%A2%E3%83%8E&auccat=22540` },
+                { name: 'Mercari Japan', url: `https://jp.mercari.com/search?keyword=${enc}+%E3%83%94%E3%82%A2%E3%83%8E` },
+            ] : []),
+        ],
+    };
+
+    function buildLinks(tierType) {
+        const links = tierDirectLinks[tierType] || [];
+        const storesWithResults = new Set(apiResults.map(r => r.store));
+        const relevant = links.filter(l => !storesWithResults.has(l.name));
+        if (relevant.length === 0) return '';
+        return `<div class="tier-links">
+            <span class="tier-links-label">Cerca manual:</span>
+            ${relevant.map(l => `<a class="tier-link" href="${l.url}" target="_blank">${l.name} &#8599;</a>`).join('')}
+        </div>`;
+    }
+
+    function buildTierSection(items, cssClass, icon, title, desc, tierKey) {
+        const tid = 'tier-' + tierKey;
+        const table = buildTierTable(items);
+        const links = buildLinks(tierKey);
+        const hasContent = items.length > 0 || links;
+        const content = table || (hasContent ? '' : `<div class="tier-empty">Sense resultats en aquesta categoria</div>`);
+        return `<div class="tier-section ${cssClass}" id="${tid}">
+            <div class="tier-head" onclick="toggleTier('${tid}')">
+                <div class="tier-icon">${icon}</div>
+                <div class="tier-title">${title}</div>
+                <div class="tier-count">${items.length}</div>
+                <div class="tier-toggle" id="${tid}-arrow">&#9660;</div>
+            </div>
+            <div class="tier-body" id="${tid}-body">
+                <div class="tier-desc">${desc}</div>
+                ${content}
+                ${links}
+            </div>
+        </div>`;
+    }
+
+    const tierHtml =
+        buildTierSection(proResults, 'tier-pro', '&#9733;', 'Pro total', 'Botigues especialitzades amb garantia, servei tecnic i reputacio contrastada.', 'pro') +
+        buildTierSection(semiResults, 'tier-semi', '&#9881;', 'Semi Pro', 'Botigues amb bona relacio qualitat-preu, pianos revisats i renovats.', 'semi') +
+        buildTierSection(mpResults, 'tier-mp', '&#9888;', 'Perill interessant', 'Marketplaces i anuncis de particulars. Preus baixos pero sense garantia: compra sota la teva responsabilitat!', 'marketplace');
 
     const srcBadges = sources.map(s => `<span class="src-badge">${s}</span>`).join('');
 
@@ -1231,32 +1403,21 @@ async function renderCerca(model, region, forceFresh = false) {
             <span><span class="dot" style="background:#fff"></span> Any confirmat</span>
             <span><span class="dot" style="background:#ffcc44"></span> Via num. serie</span>
             <span><span class="dot" style="background:#ff9933"></span> Estimat</span>
-        </div>
-        <div class="results-wrap">
-            <table class="results-table">
-                <thead><tr>
-                    <th>Establiment</th>
-                    <th>Ubicacio</th>
-                    <th>Anunci</th>
-                    <th>Estat</th>
-                    <th>Any</th>
-                    <th>Preu</th>
-                    <th>Oferta</th>
-                </tr></thead>
-                <tbody>${realRows}</tbody>
-            </table>
-        </div>` : `
+        </div>` : ''}
+
+        ${tierHtml}
+
+        ${apiResults.length === 0 && region === 'japo' ? `
         <div class="cerca-none">
-            Cap resultat trobat per "${model}" a ${regionLabel}. Prova amb un altre model o una regio mes amplia.
-            ${region === 'japo' ? `<div style="margin-top:12px;font-size:0.9em;color:rgba(255,255,255,0.5)">
-                Les webs japoneses (Yahoo Auctions, Mercari) bloquegen accessos des de fora del Japo. Pots cercar manualment:
-                <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px">
-                    <a href="https://auctions.yahoo.co.jp/search/search?p=${encodeURIComponent(model)}+%E3%83%94%E3%82%A2%E3%83%8E&auccat=22540" target="_blank" style="color:#8ac4ff;text-decoration:underline">Yahoo Auctions JP</a>
-                    <a href="https://jp.mercari.com/search?keyword=${encodeURIComponent(model)}+%E3%83%94%E3%82%A2%E3%83%8E" target="_blank" style="color:#8ac4ff;text-decoration:underline">Mercari Japan</a>
-                    <a href="https://www.pianoplaza.com/en/" target="_blank" style="color:#8ac4ff;text-decoration:underline">Piano Plaza Tokyo</a>
-                </div>
-            </div>` : ''}
-        </div>`}`;
+            Les webs japoneses (Yahoo Auctions, Mercari) bloquegen accessos des de fora del Japo. Prova els enllacos directes a la seccio "Perill interessant".
+        </div>` : ''}`;
+}
+
+function toggleTier(id) {
+    const body = document.getElementById(id + '-body');
+    const arrow = document.getElementById(id + '-arrow');
+    if (body) body.classList.toggle('collapsed');
+    if (arrow) arrow.classList.toggle('collapsed');
 }
 
 function timeAgo(isoStr) {

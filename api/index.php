@@ -368,7 +368,7 @@ function classifyCondition(string $title, string $link, string $store, string $d
     $mpStores = ['Wallapop','Kleinanzeigen','Marktplaats','eBay','Leboncoin','PianoMart','2dehands.be','2ememain.be','Yahoo Auctions JP','OLX.pl'];
     if (in_array($store, $mpStores)) return '2a_ma';
     // Specialist second-hand stores
-    $usedStores = ['Art Guinardo','Pianos Low Cost','La Casa dels Pianos','Pianos Can Puig','Sinergia Music','Jorquera Pianos','Japan Used Piano','Shimamura'];
+    $usedStores = ['Art Guinardo','Pianos Low Cost','La Casa dels Pianos','Pianos Can Puig','Sinergia Music','Jorquera Pianos','Japan Used Piano','Shimamura','Hinves Pianos','Royal Pianos'];
     if (in_array($store, $usedStores)) return '2a_ma';
     return 'desconegut';
 }
@@ -918,6 +918,61 @@ if (in_array($region, ['catalunya', 'espanya', 'europa'])) {
 }
 
 // ══════════════════════════════════════════════════════════════
+// 8b) HINVES PIANOS (Madrid) - WooCommerce custom post type
+// ══════════════════════════════════════════════════════════════
+if (in_array($region, ['espanya', 'europa'])) {
+    try {
+        scraper('Hinves Pianos');
+        $body = fetch("https://hinves.com/piano/brand/yamaha/", 15);
+        if ($body) {
+            $hvLinks = [];
+            if (preg_match_all('/href="(https:\/\/hinves\.com\/piano\/yamaha[^"]+)"/', $body, $links)) {
+                $hvLinks = array_unique($links[1]);
+            }
+            foreach (array_slice($hvLinks, 0, 10) as $pLink) {
+                if (str_contains($pLink, '/feed')) continue;
+                $pBody = fetch($pLink, 10);
+                if (!$pBody) continue;
+
+                $title = '';
+                if (preg_match('/<h1[^>]*>(.*?)<\/h1>/si', $pBody, $m)) {
+                    $title = clean($m[1]);
+                }
+                $price = '';
+                if (preg_match('/([\d.,]+)\s*€/', $pBody, $m)) {
+                    $price = trim($m[1]) . ' EUR';
+                }
+                $img = '';
+                if (preg_match_all('/<img[^>]+src="(https:\/\/hinves\.com\/wp-content\/uploads\/[^"]+)"/i', $pBody, $imgs)) {
+                    foreach ($imgs[1] as $imgC) {
+                        if (!str_contains(strtolower($imgC), 'logo') && !str_contains(strtolower($imgC), '.svg')) {
+                            $img = $imgC; break;
+                        }
+                    }
+                }
+
+                if ($title) {
+                    $yearInfo = extractYearEx($title . ' ' . $pLink, $title);
+                    if (!$yearInfo['year']) $yearInfo = extractYearFromPage($pBody, $title);
+                    $results[] = [
+                        'store'    => 'Hinves Pianos',
+                        'location' => 'Madrid, Espanya',
+                        'title'    => $title,
+                        'year'     => $yearInfo['year'],
+                        'year_confidence' => $yearInfo['confidence'],
+                        'price'    => $price ?: 'Consultar',
+                        'link'     => $pLink,
+                        'image'    => $img,
+                        'desc'     => 'reestreno ocasion',
+                    ];
+                }
+            }
+        }
+        scraperDone('Hinves Pianos');
+    } catch (\Throwable $e) { scraperFail('Hinves Pianos');}
+}
+
+// ══════════════════════════════════════════════════════════════
 // 9) KLEINANZEIGEN.DE (Alemanya) - JSON-LD
 // ══════════════════════════════════════════════════════════════
 if (in_array($region, ['europa'])) {
@@ -1168,6 +1223,102 @@ if (in_array($region, ['espanya', 'europa'])) {
     
         scraperDone('Piano Importa');
     } catch (\Throwable $e) { scraperFail('Piano Importa');}
+}
+
+// ══════════════════════════════════════════════════════════════
+// 10e) ROYAL PIANOS (Benalmadena, Malaga) - WooCommerce
+// ══════════════════════════════════════════════════════════════
+if (in_array($region, ['espanya', 'europa'])) {
+    try {
+        scraper('Royal Pianos');
+        $q = urlencode($searchModel);
+        $rpSeen = [];
+
+        $body = fetch("https://www.royalpianos.com/?s={$q}&post_type=product", 15);
+        if ($body && preg_match_all('/<li[^>]*class="[^"]*product[^"]*"[^>]*>(.*?)<\/li>/si', $body, $items)) {
+            foreach (array_slice($items[1], 0, 10) as $item) {
+                $title = ''; $price = ''; $link = ''; $img = '';
+                if (preg_match('/href="(https?:\/\/www\.royalpianos\.com\/[^"]+)"/i', $item, $m)) {
+                    $link = $m[1];
+                }
+                if (isset($rpSeen[$link])) continue;
+                if (preg_match('/class="woocommerce-loop-product__title"[^>]*>(.*?)<\//si', $item, $m)) {
+                    $title = clean($m[1]);
+                }
+                if (!$title && preg_match('/<h[23][^>]*>(.*?)<\/h[23]>/si', $item, $m)) {
+                    $title = clean($m[1]);
+                }
+                if (preg_match('/<img[^>]+(?:src|data-src)="([^"]+)"/i', $item, $m)) {
+                    $img = $m[1];
+                }
+                if (preg_match('/([\d.,]+)\s*(?:€|EUR)/i', $item, $m)) {
+                    $price = trim($m[1]) . ' EUR';
+                }
+                if ($title && $link) {
+                    $rpSeen[$link] = true;
+                    $yearInfo = extractYearEx($title, $title);
+                    $results[] = [
+                        'store'    => 'Royal Pianos',
+                        'location' => 'Benalmadena, Espanya',
+                        'title'    => $title,
+                        'year'     => $yearInfo['year'],
+                        'year_confidence' => $yearInfo['confidence'],
+                        'price'    => $price ?: '-',
+                        'link'     => $link,
+                        'image'    => $img,
+                        'desc'     => 'ocasion',
+                    ];
+                }
+            }
+        }
+
+        $rpCategories = [
+            'https://www.royalpianos.com/categoria-producto/pianos-de-ocasion/pianos-verticales-de-ocasion/',
+            'https://www.royalpianos.com/categoria-producto/pianos-de-ocasion/pianos-de-cola-de-ocasion/',
+        ];
+        foreach ($rpCategories as $catUrl) {
+            $catBody = fetch($catUrl, 12);
+            if (!$catBody) continue;
+            if (preg_match_all('/<li[^>]*class="[^"]*product[^"]*"[^>]*>(.*?)<\/li>/si', $catBody, $items)) {
+                foreach (array_slice($items[1], 0, 8) as $item) {
+                    $title = ''; $price = ''; $link = ''; $img = '';
+                    if (preg_match('/href="(https?:\/\/www\.royalpianos\.com\/[^"]+)"/i', $item, $m)) {
+                        $link = $m[1];
+                    }
+                    if (isset($rpSeen[$link])) continue;
+                    if (preg_match('/class="woocommerce-loop-product__title"[^>]*>(.*?)<\//si', $item, $m)) {
+                        $title = clean($m[1]);
+                    }
+                    if (!$title && preg_match('/<h[23][^>]*>(.*?)<\/h[23]>/si', $item, $m)) {
+                        $title = clean($m[1]);
+                    }
+                    if (preg_match('/<img[^>]+(?:src|data-src)="([^"]+)"/i', $item, $m)) {
+                        $img = $m[1];
+                    }
+                    if (preg_match('/([\d.,]+)\s*(?:€|EUR)/i', $item, $m)) {
+                        $price = trim($m[1]) . ' EUR';
+                    }
+                    if ($title && $link) {
+                        $rpSeen[$link] = true;
+                        $yearInfo = extractYearEx($title, $title);
+                        $results[] = [
+                            'store'    => 'Royal Pianos',
+                            'location' => 'Benalmadena, Espanya',
+                            'title'    => $title,
+                            'year'     => $yearInfo['year'],
+                            'year_confidence' => $yearInfo['confidence'],
+                            'price'    => $price ?: '-',
+                            'link'     => $link,
+                            'image'    => $img,
+                            'desc'     => 'ocasion',
+                        ];
+                    }
+                }
+            }
+        }
+
+        scraperDone('Royal Pianos');
+    } catch (\Throwable $e) { scraperFail('Royal Pianos');}
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1763,6 +1914,23 @@ $results = array_values(array_filter($results, function($r) use (&$seen) {
     $seen[$key] = true;
     return true;
 }));
+
+// ── Classificació per tier ─────────────────────────────────
+$TIER_MAP = [
+    'La Casa dels Pianos' => 'pro', 'Art Guinardo' => 'pro', 'Audenis' => 'pro',
+    'Corrales Pianos' => 'pro', 'Jorquera Pianos' => 'pro', 'Pianos Can Puig' => 'pro',
+    'Piano Importa' => 'pro', 'Hinves Pianos' => 'pro', 'Royal Pianos' => 'pro',
+    'Miki Piano' => 'pro', 'Shimamura' => 'pro', 'Japan Used Piano' => 'pro',
+    'Pianos Low Cost' => 'semi', 'Sinergia Music' => 'semi',
+    'Wallapop' => 'marketplace', 'eBay' => 'marketplace', 'Kleinanzeigen' => 'marketplace',
+    'Marktplaats' => 'marketplace', '2dehands.be' => 'marketplace', '2ememain.be' => 'marketplace',
+    'Leboncoin' => 'marketplace', 'OLX.pl' => 'marketplace', 'PianoMart' => 'marketplace',
+    'Yahoo Auctions JP' => 'marketplace',
+];
+foreach ($results as &$r) {
+    $r['tier'] = $TIER_MAP[$r['store']] ?? 'semi';
+}
+unset($r);
 
 // ── Conversió JPY → EUR ────────────────────────────────────
 $hasJPY = false;

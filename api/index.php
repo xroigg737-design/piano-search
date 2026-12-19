@@ -365,10 +365,10 @@ function classifyCondition(string $title, string $link, string $store, string $d
         if (str_contains($text, $kw)) return '2a_ma';
     }
     // Marketplaces are second-hand by default
-    $mpStores = ['Wallapop','Kleinanzeigen','Marktplaats','eBay','Leboncoin','PianoMart','2dehands.be','2ememain.be','Yahoo Auctions JP','OLX.pl'];
+    $mpStores = ['Wallapop','Kleinanzeigen','Marktplaats','eBay','Leboncoin','PianoMart','2dehands.be','2ememain.be','Yahoo Auctions JP','OLX.pl','Milanuncios'];
     if (in_array($store, $mpStores)) return '2a_ma';
     // Specialist second-hand stores
-    $usedStores = ['Art Guinardo','Pianos Low Cost','La Casa dels Pianos','Pianos Can Puig','Sinergia Music','Jorquera Pianos','Japan Used Piano','Shimamura','Hinves Pianos','Royal Pianos'];
+    $usedStores = ['Art Guinardo','Pianos Low Cost','La Casa dels Pianos','Pianos Can Puig','Sinergia Music','Jorquera Pianos','Japan Used Piano','Shimamura','Hinves Pianos','Royal Pianos','Milanuncios'];
     if (in_array($store, $usedStores)) return '2a_ma';
     return 'desconegut';
 }
@@ -1780,6 +1780,70 @@ if (in_array($region, ['espanya', 'catalunya', 'europa'])) {
 }
 
 // ══════════════════════════════════════════════════════════════
+// 12b) MILANUNCIOS (Espanya) - HTML articles
+// ══════════════════════════════════════════════════════════════
+if (in_array($region, ['espanya', 'catalunya', 'europa'])) {
+    try {
+        scraper('Milanuncios');
+        $mq = strtolower(trim(preg_replace('/\s+/', '-', $searchModel)));
+        $resp = fetchWithCode("https://www.milanuncios.com/anuncios/{$mq}-piano.htm", 15);
+
+        if ($resp['code'] >= 400 || !$resp['body']) {
+            $scrapersRun['Milanuncios']['status'] = 'blocked';
+        } else {
+            $body = $resp['body'];
+            if (preg_match_all('/<article[^>]*>(.*?)<\/article>/si', $body, $articles)) {
+                foreach (array_slice($articles[1], 0, 15) as $art) {
+                    $title = ''; $price = ''; $link = ''; $img = ''; $loc = '';
+
+                    if (preg_match('/href="(\/pianos\/[^"]+\.htm)"[^>]*title="([^"]+)"/i', $art, $m)) {
+                        $link = 'https://www.milanuncios.com' . $m[1];
+                        $title = clean($m[2]);
+                    }
+                    if (!$title) {
+                        $artText = strip_tags($art);
+                        $artText = html_entity_decode($artText, ENT_QUOTES, 'UTF-8');
+                        if (preg_match('/(?:Piano|Yamaha|YAMAHA)[^€]{5,80}/', $artText, $tm)) {
+                            $title = trim($tm[0]);
+                        }
+                    }
+                    if (preg_match('/([\d.]+)\s*€/', $art, $m)) {
+                        $price = trim($m[1]) . ' EUR';
+                    }
+                    if (preg_match('/src="(https:\/\/images\.milanuncios\.com[^"]+)"/i', $art, $m)) {
+                        $img = $m[1];
+                    }
+                    $artText = strip_tags(html_entity_decode($art, ENT_QUOTES, 'UTF-8'));
+                    if (preg_match('/€\s*([A-ZÁÉÍÓÚ][a-záéíóúñ]+(?:\s*(?:\/|\(|de\s)[^.]{2,25})?)/', $artText, $m)) {
+                        $loc = trim($m[1]);
+                    }
+                    if (!$link && preg_match('/href="(\/pianos\/[^"]+\.htm)"/i', $art, $m)) {
+                        $link = 'https://www.milanuncios.com' . $m[1];
+                    }
+
+                    if ($title || ($link && $price)) {
+                        if (!$title) $title = 'Piano Yamaha';
+                        $yearInfo = extractYearEx($title . ' ' . $artText, $title);
+                        $results[] = [
+                            'store'    => 'Milanuncios',
+                            'location' => ($loc ?: 'Espanya') . ', Espanya',
+                            'title'    => $title,
+                            'year'     => $yearInfo['year'],
+                            'year_confidence' => $yearInfo['confidence'],
+                            'price'    => $price ?: '-',
+                            'link'     => $link ?: 'https://www.milanuncios.com/anuncios/' . $mq . '-piano.htm',
+                            'image'    => $img,
+                            'desc'     => '',
+                        ];
+                    }
+                }
+            }
+            scraperDone('Milanuncios');
+        }
+    } catch (\Throwable $e) { scraperFail('Milanuncios');}
+}
+
+// ══════════════════════════════════════════════════════════════
 // 13) LEBONCOIN (França) - __NEXT_DATA__
 // ══════════════════════════════════════════════════════════════
 if (in_array($region, ['europa'])) {
@@ -1926,6 +1990,7 @@ $TIER_MAP = [
     'Marktplaats' => 'marketplace', '2dehands.be' => 'marketplace', '2ememain.be' => 'marketplace',
     'Leboncoin' => 'marketplace', 'OLX.pl' => 'marketplace', 'PianoMart' => 'marketplace',
     'Yahoo Auctions JP' => 'marketplace',
+    'Milanuncios' => 'marketplace',
 ];
 foreach ($results as &$r) {
     $r['tier'] = $TIER_MAP[$r['store']] ?? 'semi';

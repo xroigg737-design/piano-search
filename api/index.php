@@ -1792,6 +1792,7 @@ if (in_array($region, ['espanya', 'catalunya', 'europa'])) {
             $scrapersRun['Milanuncios']['status'] = 'blocked';
         } else {
             $body = $resp['body'];
+            $milanAds = [];
             if (preg_match_all('/<article[^>]*>(.*?)<\/article>/si', $body, $articles)) {
                 foreach (array_slice($articles[1], 0, 15) as $art) {
                     $title = ''; $price = ''; $link = ''; $img = ''; $loc = '';
@@ -1823,20 +1824,59 @@ if (in_array($region, ['espanya', 'catalunya', 'europa'])) {
 
                     if ($title || ($link && $price)) {
                         if (!$title) $title = 'Piano Yamaha';
-                        $yearInfo = extractYearEx($title . ' ' . $artText, $title);
-                        $results[] = [
-                            'store'    => 'Milanuncios',
-                            'location' => ($loc ?: 'Espanya') . ', Espanya',
-                            'title'    => $title,
-                            'year'     => $yearInfo['year'],
-                            'year_confidence' => $yearInfo['confidence'],
-                            'price'    => $price ?: '-',
-                            'link'     => $link ?: 'https://www.milanuncios.com/anuncios/' . $mq . '-piano.htm',
-                            'image'    => $img,
-                            'desc'     => '',
+                        $milanAds[] = [
+                            'title' => $title,
+                            'price' => $price ?: '-',
+                            'link'  => $link ?: 'https://www.milanuncios.com/anuncios/' . $mq . '-piano.htm',
+                            'image' => $img,
+                            'loc'   => $loc,
+                            'artText' => $artText,
                         ];
                     }
                 }
+            }
+            // Second pass: fetch each ad page for full description, year, serial
+            foreach (array_slice($milanAds, 0, 8) as $ad) {
+                $desc = '';
+                $fullText = $ad['artText'];
+                if ($ad['link'] && strpos($ad['link'], '-') !== false) {
+                    $adPage = fetch($ad['link'], 10);
+                    if ($adPage) {
+                        // Extract description from JSON-LD Product
+                        if (preg_match('/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/si', $adPage, $jm)) {
+                            $ld = json_decode($jm[1], true);
+                            if (is_array($ld) && ($ld['@type'] ?? '') === 'Product' && !empty($ld['description'])) {
+                                $desc = clean($ld['description']);
+                                $fullText .= ' ' . $desc;
+                            }
+                        }
+                        // Also extract from AD_DETAIL section
+                        if (preg_match('/data-testid="AD_DETAIL"[^>]*>(.*?)<\/section/si', $adPage, $dm)) {
+                            $detailText = strip_tags(html_entity_decode($dm[1], ENT_QUOTES, 'UTF-8'));
+                            $detailText = preg_replace('/\s+/', ' ', $detailText);
+                            $fullText .= ' ' . $detailText;
+                        }
+                        // Better image from detail page if missing
+                        if (!$ad['image'] && preg_match('/src="(https:\/\/images\.milanuncios\.com\/api\/v1[^"]+)"/i', $adPage, $im)) {
+                            $ad['image'] = $im[1];
+                        }
+                    }
+                }
+                $yearInfo = extractYearEx($fullText, $ad['title']);
+                if (!$yearInfo['year'] && $desc) {
+                    $yearInfo = extractYearEx($desc, $ad['title']);
+                }
+                $results[] = [
+                    'store'    => 'Milanuncios',
+                    'location' => ($ad['loc'] ?: 'Espanya') . ', Espanya',
+                    'title'    => $ad['title'],
+                    'year'     => $yearInfo['year'],
+                    'year_confidence' => $yearInfo['confidence'],
+                    'price'    => $ad['price'],
+                    'link'     => $ad['link'],
+                    'image'    => $ad['image'],
+                    'desc'     => mb_substr($desc, 0, 200),
+                ];
             }
             scraperDone('Milanuncios');
         }

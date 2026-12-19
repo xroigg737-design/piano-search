@@ -1296,6 +1296,7 @@ async function renderCerca(model, region, forceFresh = false) {
         ],
         marketplace: [
             ...(region !== 'japo' ? [
+                { name: 'Milanuncios', url: `https://www.milanuncios.com/anuncios/${encLow}-piano.htm` },
                 { name: 'Wallapop', url: `https://es.wallapop.com/app/search?keywords=${enc}&category_ids=12467` },
                 { name: 'eBay', url: `https://www.ebay.es/sch/i.html?_nkw=${enc}+piano&_sacat=180015` },
             ] : []),

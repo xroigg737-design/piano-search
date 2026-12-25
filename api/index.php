@@ -761,44 +761,54 @@ if (in_array($region, ['catalunya', 'espanya', 'europa'])) {
         scraper('Pianos Can Puig');
         $cpCollections = [
             'https://pianoscanpuig.com/search/suggest.json?q=' . urlencode($searchModel) . '&resources[type]=product',
-            'https://pianoscanpuig.com/collections/pianos-de-ocasion/products.json',
-            'https://pianoscanpuig.com/collections/pianos-de-re-estreno/products.json',
+            'https://pianoscanpuig.com/collections/pianos-de-ocasion/products.json?limit=250',
+            'https://pianoscanpuig.com/collections/pianos-de-re-estreno/products.json?limit=250',
         ];
-        $cpSeenHandles = [];
+        // El cercador (suggest.json) i les col·leccions (products.json) tenen formats
+        // diferents: es fusionen per handle per no perdre preu, imatge ni descripció.
+        $cpItems = [];
         foreach ($cpCollections as $cpUrl) {
             $body = fetch($cpUrl);
             if (!$body) continue;
             $json = json_decode($body, true);
+            $isCollection = isset($json['products']);
             $products = $json['products'] ?? $json['resources']['results']['products'] ?? [];
             foreach ($products as $p) {
-                $title = $p['title'] ?? '';
-                $price = '';
-                if (!empty($p['variants'][0]['price'])) {
-                    $val = (float)$p['variants'][0]['price'];
-                    $price = $val > 0 ? number_format($val, 0, ',', '.') . ' EUR' : '-';
-                }
-                $img = $p['images'][0]['src'] ?? '';
                 $handle = $p['handle'] ?? '';
-                $link = $handle ? "https://pianoscanpuig.com/products/{$handle}" : '';
-                $desc = mb_substr(strip_tags($p['body_html'] ?? ''), 0, 150);
-
-                if ($title && $link) {
-                    $yearInfo = extractYearEx($title . ' ' . $desc, $title);
-                    $results[] = [
-                        'store'    => 'Pianos Can Puig',
-                        'location' => 'Mataro, Catalunya',
-                        'title'    => clean($title),
-                        'year'     => $yearInfo['year'],
-                        'year_confidence' => $yearInfo['confidence'],
-                        'price'    => $price ?: '-',
-                        'link'     => $link,
-                        'image'    => $img,
-                        'desc'     => 'ocasion ' . clean($desc),
-                    ];
-                }
+                if (!$handle || empty($p['title'])) continue;
+                $item = $cpItems[$handle] ?? ['title' => $p['title'], 'price' => 0.0, 'img' => '', 'text' => '', 'used' => false];
+                $val = (float)($p['variants'][0]['price'] ?? $p['price'] ?? 0);
+                if ($val > 0) $item['price'] = $val;
+                $item['img'] = $item['img'] ?: ($p['images'][0]['src'] ?? $p['image'] ?? '');
+                $text = clean(str_replace('<', ' <', $p['body_html'] ?? $p['body'] ?? ''));
+                if (mb_strlen($text) > mb_strlen($item['text'])) $item['text'] = $text;
+                $item['used'] = $item['used'] || $isCollection;
+                $cpItems[$handle] = $item;
             }
         }
-    
+        foreach ($cpItems as $handle => $item) {
+            $title = clean($item['title']);
+            $link = "https://pianoscanpuig.com/products/{$handle}";
+            $price = $item['price'] > 0 ? number_format($item['price'], 0, ',', '.') . ' EUR' : extractPrice($item['text']);
+            // L'any pot ser a qualsevol lloc de la descripció; primer els indicis més fiables
+            $yearInfo = extractYearEx($title, $title);
+            if (!$yearInfo['year']) $yearInfo = extractYearFromPage($item['text'], $title);
+            if (!$yearInfo['year']) $yearInfo = extractYearEx($item['text'], $title);
+            $results[] = [
+                'store'    => 'Pianos Can Puig',
+                'location' => 'Mataro, Catalunya',
+                'title'    => $title,
+                'year'     => $yearInfo['year'],
+                'year_confidence' => $yearInfo['confidence'],
+                'price'    => $price ?: '-',
+                'link'     => $link,
+                'image'    => $item['img'],
+                'desc'     => 'ocasion ' . mb_substr($item['text'], 0, 150),
+                // Sense la descripció: "fabricación" es confondria amb "nou de fàbrica"
+                'condition' => $item['used'] ? '2a_ma' : classifyCondition($title, $link, 'Pianos Can Puig'),
+            ];
+        }
+
         scraperDone('Pianos Can Puig');
     } catch (\Throwable $e) { scraperFail('Pianos Can Puig');}
 }
